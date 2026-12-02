@@ -149,3 +149,20 @@ def test_padded_bold_strips_inner_spaces() -> None:
 
 def test_dunder_filenames_are_not_eaten_as_bold() -> None:
     assert markdown_to_telegram_html("see __init__.py") == "see __init__.py"
+
+
+def test_a_less_than_before_a_tag_letter_is_text_not_markup() -> None:
+    # ``<b``, ``<a``, ``<i``... followed by a non-letter is a comparison or an
+    # address, not a Telegram tag; sent raw, the Bot API rejects the message.
+    text = "Guard `if a<b:` fails\n```\nassert a<b, (a, b)\n```\nmail <a@example.com>"
+
+    # Act
+    out = markdown_to_telegram_html(text)
+
+    # Assert
+    assert looks_like_telegram_html(text) is False
+    assert out == (
+        "Guard <code>if a&lt;b:</code> fails\n"
+        "<pre>assert a&lt;b, (a, b)\n</pre>\n"
+        "mail &lt;a@example.com&gt;"
+    )

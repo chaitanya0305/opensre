@@ -206,3 +206,16 @@ def test_a_bold_statement_with_nothing_under_it_is_kept_as_content() -> None:
     assert [section.heading for section in layout.sections] == ["CI"]
     assert layout.sections[0].lines[-1].text == "**Deploys all health-checked.**"
     assert "*Deploys all health-checked.*" in _texts(blocks)
+
+
+def test_telegram_report_with_a_comparison_in_code_is_still_rendered() -> None:
+    # Arrange
+    report = "# Main CI\nThe guard fails:\n```\nassert a<b, (a, b)\n```\n"
+
+    # Act
+    html = telegram_report_html(report, loop_name=_LOOP)
+
+    # Assert
+    assert html.startswith("<b>Main CI</b>")
+    assert "<pre>assert a&lt;b, (a, b)\n</pre>" in html
+    assert "**" not in html and "```" not in html
