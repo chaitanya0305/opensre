@@ -149,6 +149,19 @@ def test_a_token_written_into_source_is_redacted_from_a_read_and_a_search(tmp_pa
     assert _TOKEN not in found and "[REDACTED:github_pat]" in found
 
 
+def test_a_name_that_merely_contains_a_token_prefix_is_read_and_found_as_written(
+    tmp_path: Path,
+) -> None:
+    """``task-scheduler-worker`` holds ``sk-`` mid-word; it is a name, not an OpenAI key."""
+    _write(tmp_path, "deploy.yaml", "name: task-scheduler-worker-deployment\n")
+
+    read = _text(read_file(path="deploy.yaml"))
+    found = _text(search_files(pattern="task-scheduler-worker"))
+
+    assert "name: task-scheduler-worker-deployment" in read
+    assert "deploy.yaml:1:name: task-scheduler-worker-deployment" in found
+
+
 def test_a_search_cannot_test_a_hidden_token_one_prefix_at_a_time(tmp_path: Path) -> None:
     """Matched as written, a hit on ``ghp_a`` and a miss on ``ghp_b`` spell the token out."""
     _write(tmp_path, "client.py", f'TOKEN = "{_TOKEN}"\n')
