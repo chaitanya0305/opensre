@@ -1530,6 +1530,39 @@ def test_try_parse_tool_call_json_recovers_when_unfenced_preamble_precedes_json(
     assert parsed["tool_calls"][0]["name"] == "t1"
 
 
+def test_cli_backed_agent_client_finds_a_tool_call_after_another_fenced_block() -> None:
+    """A ``bash`` fence before the tool call must not hide it, fenced or bare."""
+    from core.llm.transports.sdk.agent_clients import CLIBackedAgentClient
+
+    call = (
+        '{"tool_calls": [{"id": "c1", "name": "kubernetes_list_pods", '
+        '"input": {"namespace": "prod"}}]}'
+    )
+    replies = [
+        f"I will list the pods.\n\n```bash\nkubectl get pods -n prod\n```\n\n```json\n{call}\n```",
+        f"Plan:\n```\nstep 1: list pods\n```\n{call}",
+    ]
+    for reply in replies:
+
+        class _FakeCLI:
+            def invoke(self, prompt: str, _reply: str = reply) -> object:
+                _ = prompt
+                return type("Response", (), {"content": _reply})()
+
+        client = CLIBackedAgentClient.__new__(CLIBackedAgentClient)
+        client._cli_client = _FakeCLI()
+        result = client.invoke(
+            [{"role": "user", "content": "why is prod down?"}],
+            tools=[{"name": "kubernetes_list_pods", "input_schema": {"type": "object"}}],
+        )
+
+        assert result.content == ""
+        assert result.stop_reason == "tool_use"
+        assert [(tc.name, tc.input) for tc in result.tool_calls] == [
+            ("kubernetes_list_pods", {"namespace": "prod"})
+        ]
+
+
 def test_cli_backed_agent_client_accepts_plain_text_as_final_answer() -> None:
     from core.llm.transports.sdk.agent_clients import CLIBackedAgentClient
 

@@ -1400,16 +1400,33 @@ def _cli_tool_call_input(call: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)\s*```")
+
+
 def _try_parse_tool_call_json(text: str) -> dict[str, Any] | None:
     """Return parsed JSON dict if *text* contains a tool_calls JSON object.
 
     Uses :meth:`json.JSONDecoder.raw_decode` so a single JSON value is parsed
     without a greedy ``{...}`` span swallowing trailing brace-containing prose and
     breaking :func:`json.loads`.
+
+    Every fenced block is tried in order, then the whole reply: a CLI model may
+    show a command in a ``bash`` fence before the fenced or bare tool call.
     """
     cleaned = text.strip()
-    fence = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", cleaned)
-    candidate = (fence.group(1).strip() if fence else cleaned).strip()
+    if not cleaned:
+        return None
+    candidates = [match.group(1).strip() for match in _CODE_FENCE_RE.finditer(cleaned)]
+    candidates.append(cleaned)
+    for candidate in candidates:
+        parsed = _first_tool_call_object(candidate)
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def _first_tool_call_object(candidate: str) -> dict[str, Any] | None:
+    """The first JSON object in *candidate* that holds ``tool_calls``."""
     if not candidate:
         return None
 
